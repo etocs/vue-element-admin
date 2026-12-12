@@ -100,17 +100,16 @@ export function formatTime(time, option) {
  */
 export function getQueryObject(url) {
   url = url == null ? window.location.href : url
-  const search = url.substring(url.lastIndexOf('?') + 1)
-  const obj = {}
-  const reg = /([^?&=]+)=([^?&=]*)/g
-  search.replace(reg, (rs, $1, $2) => {
-    const name = decodeURIComponent($1)
-    let val = decodeURIComponent($2)
-    val = String(val)
-    obj[name] = val
-    return rs
-  })
-  return obj
+  // Hash-mode routes carry their own query, unlike an ordinary fragment.
+  const hash = url.indexOf('#/')
+  if (hash !== -1 && url.indexOf('?', hash) !== -1) {
+    return param2Obj(url.slice(hash + 1))
+  }
+  // Keep the original helper's support for bare query strings.
+  if (!url.includes('?') && !url.includes('/') && url.includes('=')) {
+    return param2Obj('?' + url)
+  }
+  return param2Obj(url)
 }
 
 /**
@@ -162,19 +161,26 @@ export function param(json) {
  * @returns {Object}
  */
 export function param2Obj(url) {
-  const search = decodeURIComponent(url.split('?')[1]).replace(/\+/g, ' ')
-  if (!search) {
-    return {}
-  }
+  // Split fields before decoding so escaped &, =, + and # stay inside values.
+  const input = String(url || '').split('#', 1)[0]
+  const start = input.indexOf('?')
   const obj = {}
-  const searchArr = search.split('&')
-  searchArr.forEach(v => {
-    const index = v.indexOf('=')
-    if (index !== -1) {
-      const name = v.substring(0, index)
-      const val = v.substring(index + 1, v.length)
-      obj[name] = val
+  if (start < 0) return obj
+
+  const decode = value => {
+    const text = value.replace(/\+/g, ' ')
+    try {
+      return decodeURIComponent(text)
+    } catch (error) {
+      // Keep a malformed field readable without discarding other filters.
+      return text
     }
+  }
+  input.slice(start + 1).split('&').forEach(field => {
+    const index = field.indexOf('=')
+    if (index < 1) return
+    const key = decode(field.slice(0, index))
+    if (key !== '__proto__') obj[key] = decode(field.slice(index + 1))
   })
   return obj
 }
